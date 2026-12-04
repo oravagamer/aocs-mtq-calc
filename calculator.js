@@ -2,10 +2,10 @@
   'use strict';
   const MU0 = 4e-7 * Math.PI;
   const defaults = {
-    cylinder: {moment: 0.25, voltage: 3.3, rodRadius: 4, rodLength: 80, outerRadius: 6,
+    cylinder: {moment: 0.2, voltage: 3.3, rodRadius: 4, rodLength: 80, outerRadius: 6,
       windingLength: 55, fill: 0.6, permeability: 400, saturation: 0.38,
       resistivity: 1.775e-8, copperDensity: 8960, coreDensity: 4800},
-    quad: {moment: 0.25, voltage: 3.3, sideA: 80, sideB: 80, width: 5, thickness: 5,
+    quad: {moment: 0.2, voltage: 3.3, sideA: 80, sideB: 80, width: 5, thickness: 5,
       fill: 0.6, permeability: 1, coreLength: 2, saturation: 0.38,
       resistivity: 1.775e-8, copperDensity: 8960, coreDensity: 4800}
   };

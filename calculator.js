@@ -2,45 +2,71 @@
   'use strict';
   const MU0 = 4e-7 * Math.PI;
   const defaults = {
-    rod: {moment: 0.25, voltage: 3.3, rodRadius: 4, rodLength: 80, outerRadius: 6,
+    cylinder: {moment: 0.25, voltage: 3.3, rodRadius: 4, rodLength: 80, outerRadius: 6,
       windingLength: 55, fill: 0.6, permeability: 400, saturation: 0.38,
       resistivity: 1.775e-8, copperDensity: 8960, coreDensity: 4800},
-    air: {moment: 0.25, voltage: 3.3, side: 80, width: 5, thickness: 5,
-      fill: 0.6, resistivity: 1.775e-8, copperDensity: 8960}
+    quad: {moment: 0.25, voltage: 3.3, sideA: 80, sideB: 80, width: 5, thickness: 5,
+      fill: 0.6, permeability: 1, coreLength: 2, saturation: 0.38,
+      resistivity: 1.775e-8, copperDensity: 8960, coreDensity: 4800}
   };
   function fail(message) { return {valid: false, error: message}; }
+  // Aharoni (1998) axial demagnetization factor of a uniformly magnetized rectangular prism x × y × z, along z.
+  function prismNd(x, y, z) {
+    const a = x / 2, b = y / 2, c = z / 2;
+    const r = Math.hypot(a, b, c), ab = Math.hypot(a, b), bc = Math.hypot(b, c), ac = Math.hypot(a, c);
+    return ((b * b - c * c) / (2 * b * c) * Math.log((r - a) / (r + a))
+      + (a * a - c * c) / (2 * a * c) * Math.log((r - b) / (r + b))
+      + b / (2 * c) * Math.log((ab + a) / (ab - a)) + a / (2 * c) * Math.log((ab + b) / (ab - b))
+      + c / (2 * a) * Math.log((bc - b) / (bc + b)) + c / (2 * b) * Math.log((ac - a) / (ac + a))
+      + 2 * Math.atan(a * b / (c * r)) + (a ** 3 + b ** 3 - 2 * c ** 3) / (3 * a * b * c)
+      + (a * a + b * b - 2 * c * c) / (3 * a * b * c) * r + c / (a * b) * (ac + bc)
+      - (ab ** 3 + bc ** 3 + ac ** 3) / (3 * a * b * c)) / Math.PI;
+  }
   function calculate(kind, p) {
-    if (!['rod', 'air'].includes(kind)) return fail('Choose a coil type.');
+    if (!['cylinder', 'quad'].includes(kind)) return fail('Choose a coil type.');
     for (const key of Object.keys(defaults[kind])) {
       if (!Number.isFinite(p[key]) || p[key] <= 0) return fail('Enter a positive value for every parameter.');
     }
     if (p.fill > 1) return fail('Winding fill factor must be greater than 0 and at most 1.');
-    let volume, turnLength, area, gain = 1, coreVolume = 0, nd = null;
+    if (p.permeability < 1) return fail('Relative core permeability must be at least 1.');
+    const cored = p.permeability > 1;
+    let volume, turnLength, area, effectiveArea, gain = 1, coreVolume = 0, coreArea = 0, nd = null;
     const warnings = [];
-    if (kind === 'rod') {
+    if (kind === 'cylinder') {
       const r = p.rodRadius / 1000, outer = p.outerRadius / 1000;
       const length = p.rodLength / 1000, winding = p.windingLength / 1000;
       if (outer <= r) return fail('Outer winding radius must be greater than the core radius.');
-      if (winding > length) return fail('Winding length must not exceed the core length.');
-      const aspect = length / r;
-      if (aspect <= Math.E) return fail('The supplied demagnetization formula requires L / r > e to give a positive factor.');
-      nd = 4 * (Math.log(aspect) - 1) / (aspect * aspect - 4 * Math.log(aspect));
-      if (!(nd > 0 && nd < 1)) return fail('The supplied demagnetization formula is outside its usable numerical range.');
-      if (p.permeability < 1) return fail('Relative core permeability must be at least 1.');
-      gain = 1 + (p.permeability - 1) / (1 + (p.permeability - 1) * nd);
+      area = Math.PI * r * r;
+      if (cored) {
+        if (winding > length) return fail('Winding length must not exceed the core length.');
+        const aspect = length / r;
+        if (aspect <= Math.E) return fail('The supplied demagnetization formula requires L / r > e to give a positive factor.');
+        nd = 4 * (Math.log(aspect) - 1) / (aspect * aspect - 4 * Math.log(aspect));
+        if (!(nd > 0 && nd < 1)) return fail('The supplied demagnetization formula is outside its usable numerical range.');
+        gain = 1 + (p.permeability - 1) / (1 + (p.permeability - 1) * nd);
+        coreArea = area;
+        coreVolume = area * length;
+        if (aspect < 10) warnings.push('Short core: the supplied demagnetization approximation has no validated accuracy range in the references.');
+      }
       volume = Math.PI * (outer * outer - r * r) * winding * p.fill;
       turnLength = 2 * Math.PI * (outer + r) / 2;
-      area = Math.PI * r * r;
-      coreVolume = area * length;
-      if (aspect < 10) warnings.push('Short core: the supplied demagnetization approximation has no validated accuracy range in the references.');
+      effectiveArea = area * gain;
     } else {
-      const side = p.side / 1000, width = p.width / 1000, thickness = p.thickness / 1000;
-      if (width >= side) return fail('In-plane winding width must be smaller than the mean coil side.');
-      turnLength = 4 * side;
-      area = side * side;
+      const sa = p.sideA / 1000, sb = p.sideB / 1000, width = p.width / 1000, thickness = p.thickness / 1000;
+      if (width >= Math.min(sa, sb)) return fail('In-plane winding width must be smaller than both mean coil sides.');
+      turnLength = 2 * (sa + sb);
+      area = sa * sb;
       volume = turnLength * width * thickness * p.fill;
+      if (cored) {
+        // Core fills the inner opening (a − w) × (b − w) and extends L along the coil axis.
+        coreArea = (sa - width) * (sb - width);
+        coreVolume = coreArea * p.coreLength / 1000;
+        nd = prismNd(sa - width, sb - width, p.coreLength / 1000);
+        if (!(nd > 0 && nd < 1)) return fail('The prism demagnetization factor is outside its usable numerical range.');
+        gain = 1 + (p.permeability - 1) / (1 + (p.permeability - 1) * nd);
+      }
+      effectiveArea = area + (gain - 1) * coreArea;
     }
-    const effectiveArea = area * gain;
     const power = p.resistivity * p.moment ** 2 * turnLength ** 2 / (volume * effectiveArea ** 2);
     const wireArea = p.resistivity * p.moment * turnLength / (effectiveArea * p.voltage);
     const diameter = 2 * Math.sqrt(wireArea / Math.PI);
@@ -49,24 +75,24 @@
     const resistance = p.resistivity * wireLength / wireArea;
     const current = p.voltage / resistance;
     const copperMass = volume * p.copperDensity;
-    const coreMass = coreVolume * (kind === 'rod' ? p.coreDensity : 0);
-    const saturationMoment = kind === 'rod' ? p.saturation * coreVolume / MU0 : null;
+    const coreMass = coreVolume * p.coreDensity;
+    const saturationMoment = cored ? p.saturation * coreVolume / MU0 : null;
     const values = [power, wireArea, diameter, turns, wireLength, resistance, current, copperMass, coreMass];
     if (values.some(v => !Number.isFinite(v)) || values.slice(0, 8).some(v => v <= 0)) {
       return fail('These parameters exceed the numerical range. Use less extreme values.');
     }
-    const depth = kind === 'rod' ? p.outerRadius - p.rodRadius : Math.min(p.width, p.thickness);
-    if (diameter * 1000 > depth || (kind === 'rod' && diameter * 1000 > p.windingLength)) {
+    const depth = kind === 'cylinder' ? p.outerRadius - p.rodRadius : Math.min(p.width, p.thickness);
+    if (diameter * 1000 > depth || (kind === 'cylinder' && diameter * 1000 > p.windingLength)) {
       warnings.push('The ideal bare wire is wider than the winding space. This geometry cannot accommodate that wire.');
     }
     if (turns < 1) warnings.push('The continuous model gives fewer than one turn; this is not a realizable winding.');
     const saturated = saturationMoment !== null && p.moment >= saturationMoment;
     if (saturated) warnings.push('Target reaches or exceeds the source saturation estimate. Linear power and wire-sizing results are unavailable.');
-    return {valid: true, kind, power, wireArea, diameter, turns, wireLength, resistance, current,
-      copperMass, coreMass, mass: copperMass + coreMass, volume, coreVolume, turnLength,
-      area, gain, nd, saturationMoment, saturated, warnings};
+    return {valid: true, kind, cored, power, wireArea, diameter, turns, wireLength, resistance, current,
+      copperMass, coreMass, mass: copperMass + coreMass, volume, coreVolume, coreArea, turnLength,
+      area, effectiveArea, gain, nd, saturationMoment, saturated, warnings};
   }
-  const api = {calculate, defaults, MU0};
+  const api = {calculate, defaults, prismNd, MU0};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Magnetorquer = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

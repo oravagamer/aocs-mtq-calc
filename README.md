@@ -1,6 +1,6 @@
 # Magnetorquer calculator
 
-Static page with separate rod-coil and square air-coil calculators. Enter the target magnetic dipole moment, winding dimensions, fill factor, supply voltage and material properties. Results update live: electrical power, material mass, current, ideal bare-wire diameter, turns, resistance and wire length.
+Static page with separate **Cylinder coil** and **Quadrilateral coil** calculators. Both take a relative permeability μr: μr = 1 means no core (air coil, drawn without a core); μr > 1 adds a magnetic core, which the geometry drawing then shows. Every design equation has a "Copy LaTeX" button. Enter the target magnetic dipole moment, winding dimensions, fill factor, supply voltage and material properties. Results update live: electrical power, material mass, current, ideal bare-wire diameter, turns, resistance and wire length.
 
 ## Use and hosting
 
@@ -55,18 +55,25 @@ mu0 = 4e-7 * pi
 
 The rod PDF sometimes calls rmean a diameter, but its equation uses `2*pi*rmean`; the supplied Python explicitly defines a **mean radius**. This implementation follows the Python consistently.
 
-Square air model, with s the mean coil side, w the in-plane winding width and t the out-of-plane pack thickness:
+Cylinder model with mur = 1: no core, K = 1, core mass zero, r is the bore radius and the core length and L/r checks are skipped.
+
+Quadrilateral model, with a and b the mean coil sides, w the in-plane winding width, t the out-of-plane pack thickness and L the core thickness:
 
 ```
-S = s^2
-ell = 4*s
-V = 4*s*w*t*k
-K = 1
-Vcore = 0
-P = 16*rho*m^2 / (V*S)
+S = a*b
+ell = 2*(a + b)
+V = 2*(a + b)*w*t*k
+# mur = 1 (no core)
+K = 1; Vcore = 0; S_eff = S
+P = 4*rho*m^2*(a+b)^2 / (V*a^2*b^2)   # = 16*rho*m^2/(V*S) for a = b
+# mur > 1 (core fills the inner opening)
+Ac = (a - w)*(b - w); Vcore = Ac*L
+Nd = Aharoni (1998) axial factor of an (a-w) x (b-w) x L prism
+K = 1 + (mur - 1) / (1 + (mur - 1)*Nd)
+S_eff = S + (K - 1)*Ac
 ```
 
-The square annular envelope volume is `[(s+w)^2 - (s-w)^2]*t = 4*s*w*t`. Every turn uses the mean area s^2, as in the source approximation. The air PDF has no numeric example; the UI's 80 mm side and 5 by 5 mm pack are editable example geometry. The rod winding outer radius starts at 6 mm; other rod defaults follow the supplied script. Both examples use a 0.25 A*m^2 target and 3.3 V sizing voltage.
+The cored quadrilateral is an extension beyond the supplied references (linear, uniformly magnetized core). The bare conductor area is written q in the UI to avoid a clash with side a. The rectangular annular envelope volume is `[(a+w)(b+w) - (a-w)(b-w)]*t = 2*(a+b)*w*t`. Every turn uses the mean area s^2, as in the source approximation. The air PDF has no numeric example; the UI's 80 mm side and 5 by 5 mm pack are editable example geometry. The rod winding outer radius starts at 6 mm; other rod defaults follow the supplied script. Both examples use a 0.25 A*m^2 target and 3.3 V sizing voltage.
 
 ## Limits and interpretation
 
@@ -86,7 +93,7 @@ Run `node --test tests/calculator.test.cjs`. The tests compare the rod default a
 
 | Default design | Electrical power | Copper mass | Core mass | Total material mass |
 | --- | --- | --- | --- | --- |
-| Rod, 4 mm core radius, 80 mm core, 6 mm winding outer radius, 55 mm winding | 106.363857 mW | 18.578122 g | 19.301945 g | 37.880068 g |
-| Air, 80 mm mean side, 5 mm width, 5 mm thickness | 577.799479 mW | 43.008000 g | 0 g | 43.008000 g |
+| Cylinder, 4 mm core radius, 80 mm core, 6 mm winding outer radius, 55 mm winding | 106.363857 mW | 18.578122 g | 19.301945 g | 37.880068 g |
+| Quadrilateral, 80 × 80 mm mean sides, μr = 1, 5 mm width, 5 mm thickness | 577.799479 mW | 43.008000 g | 0 g | 43.008000 g |
 
 Both rows use fill 0.6, dipole target 0.25 A*m^2, resistivity 1.775e-8 ohm*m and copper density 8960 kg/m^3. The rod uses relative permeability 400 and core density 4800 kg/m^3.

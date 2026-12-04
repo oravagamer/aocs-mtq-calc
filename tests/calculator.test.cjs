@@ -1,10 +1,10 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {calculate, defaults} = require('../calculator.js');
+const {calculate, defaults, prismNd} = require('../calculator.js');
 const near = (a, b, tolerance = 1e-11) => assert.ok(Math.abs(a-b) <= tolerance * Math.max(Math.abs(b), 1e-12), `${a} != ${b}`);
 
 test('rod default agrees with the supplied Python functions', () => {
-  const r = calculate('rod', defaults.rod);
+  const r = calculate('cylinder', defaults.cylinder);
   assert.equal(r.valid, true);
   const reference = {power: 0.1063638570912456, diameter: 0.00015537088884176332,
     turns: 3481.086008430192, copperMass: 0.018578122316268604,
@@ -13,8 +13,8 @@ test('rod default agrees with the supplied Python functions', () => {
   for (const [key, expected] of Object.entries(reference)) near(r[key], expected);
 });
 
-test('air default reproduces P = 16 rho m^2 / (V S) and copper density mass', () => {
-  const r = calculate('air', defaults.air);
+test('quad default (a = b, no core) reproduces P = 16 rho m^2 / (V S) and copper density mass', () => {
+  const r = calculate('quad', defaults.quad);
   assert.equal(r.valid, true);
   near(r.volume, 4.8e-6);
   near(r.area, 0.0064);
@@ -25,9 +25,9 @@ test('air default reproduces P = 16 rho m^2 / (V S) and copper density mass', ()
 });
 
 test('sized wire independently reconstructs target moment, copper volume and DC power', () => {
-  for (const kind of ['rod', 'air']) for (const voltage of [1.5, 3.3, 8, 12]) {
+  for (const kind of ['cylinder', 'quad']) for (const voltage of [1.5, 3.3, 8, 12]) {
     const p = {...defaults[kind], voltage}, r = calculate(kind, p);
-    near(r.turns * r.current * r.area * r.gain, p.moment);
+    near(r.turns * r.current * r.effectiveArea, p.moment);
     near(r.turns * r.turnLength * r.wireArea, r.volume);
     near(p.voltage * r.current, r.power);
     near(r.current ** 2 * r.resistance, r.power);
@@ -36,7 +36,7 @@ test('sized wire independently reconstructs target moment, copper volume and DC 
 });
 
 test('supply voltage resizes wire and turns without changing ideal power or mass', () => {
-  for (const kind of ['rod', 'air']) {
+  for (const kind of ['cylinder', 'quad']) {
     const p = defaults[kind], base = calculate(kind, p), high = calculate(kind, {...p, voltage: p.voltage * 4});
     near(base.power, high.power); near(base.mass, high.mass);
     near(high.turns, base.turns * 4); near(high.diameter, base.diameter / 2);
@@ -44,14 +44,14 @@ test('supply voltage resizes wire and turns without changing ideal power or mass
 });
 
 test('dipole target scales power quadratically, without changing mass', () => {
-  for (const kind of ['rod', 'air']) {
+  for (const kind of ['cylinder', 'quad']) {
     const p = defaults[kind], base = calculate(kind, p), double = calculate(kind, {...p, moment: p.moment * 2});
     near(double.power, base.power * 4); near(double.mass, base.mass);
   }
 });
 
 test('copper fill scales copper mass and power reciprocally', () => {
-  for (const kind of ['rod', 'air']) {
+  for (const kind of ['cylinder', 'quad']) {
     const p = defaults[kind], base = calculate(kind, p), half = calculate(kind, {...p, fill: p.fill / 2});
     near(half.copperMass, base.copperMass / 2); near(half.power, base.power * 2);
     near(half.coreMass, base.coreMass);
@@ -59,28 +59,51 @@ test('copper fill scales copper mass and power reciprocally', () => {
 });
 
 test('invalid geometry and empty or nonfinite input are rejected', () => {
-  for (const [kind, patch] of [['rod', {outerRadius: 4}], ['rod', {windingLength: 81}],
-    ['rod', {rodLength: 8}], ['rod', {permeability: 0.5}], ['air', {width: 80}],
-    ['rod', {voltage: 0}], ['air', {moment: NaN}], ['air', {side: Infinity}], ['air', {fill: 1.01}]]) {
+  for (const [kind, patch] of [['cylinder', {outerRadius: 4}], ['cylinder', {windingLength: 81}],
+    ['cylinder', {rodLength: 8}], ['cylinder', {permeability: 0.5}], ['quad', {width: 80}], ['quad', {sideB: 4}],
+    ['cylinder', {voltage: 0}], ['quad', {moment: NaN}], ['quad', {sideA: Infinity}], ['quad', {fill: 1.01}], ['quad', {permeability: 0.9}]]) {
     assert.equal(calculate(kind, {...defaults[kind], ...patch}).valid, false);
   }
 });
 
 test('source saturation estimate flags targets at and above the limit', () => {
-  const r = calculate('rod', defaults.rod);
+  const r = calculate('cylinder', defaults.cylinder);
   for (const moment of [r.saturationMoment, r.saturationMoment * 1.1]) {
-    const limited = calculate('rod', {...defaults.rod, moment});
+    const limited = calculate('cylinder', {...defaults.cylinder, moment});
     assert.equal(limited.saturated, true); assert.ok(limited.warnings.length);
   }
 });
 
 test('unrealizable wire has an explicit warning', () => {
-  const r = calculate('rod', {...defaults.rod, voltage: 0.001});
+  const r = calculate('cylinder', {...defaults.cylinder, voltage: 0.001});
   assert.equal(r.valid, true);
   assert.ok(r.warnings.some(warning => warning.includes('wider than the winding space')));
 });
 
-test('nonmagnetic rod has unit gain', () => {
-  const r = calculate('rod', {...defaults.rod, permeability: 1});
-  assert.equal(r.gain, 1);
+test('cylinder with unit permeability has no core', () => {
+  const r = calculate('cylinder', {...defaults.cylinder, permeability: 1, rodLength: 8});
+  assert.equal(r.valid, true); assert.equal(r.cored, false);
+  assert.equal(r.gain, 1); assert.equal(r.coreMass, 0); assert.equal(r.saturationMoment, null);
+});
+
+test('rectangular quad follows P = 4 rho m^2 (a+b)^2 / (V a^2 b^2)', () => {
+  const p = {...defaults.quad, sideA: 90, sideB: 40}, r = calculate('quad', p);
+  const a = 0.09, b = 0.04, V = 2 * (a + b) * 0.005 * 0.005 * p.fill;
+  near(r.volume, V);
+  near(r.power, 4 * p.resistivity * p.moment ** 2 * (a + b) ** 2 / (V * a * a * b * b));
+});
+
+test('prism demagnetization factors match known limits', () => {
+  near(prismNd(1, 1, 1), 1 / 3, 1e-12);
+  near(prismNd(1, 2, 3) + prismNd(2, 3, 1) + prismNd(3, 1, 2), 1, 1e-12);
+  assert.ok(prismNd(1, 1, 100) < 0.01); assert.ok(prismNd(100, 100, 1) > 0.95);
+});
+
+test('cored quad adds core mass, gain and lowers power', () => {
+  const air = calculate('quad', defaults.quad), cored = calculate('quad', {...defaults.quad, permeability: 1000});
+  assert.equal(cored.cored, true); assert.ok(cored.gain > 1);
+  near(cored.coreMass, 0.075 * 0.075 * 0.002 * defaults.quad.coreDensity);
+  near(cored.effectiveArea, cored.area + (cored.gain - 1) * cored.coreArea);
+  assert.ok(cored.power < air.power);
+  near(cored.turns * cored.current * cored.effectiveArea, defaults.quad.moment);
 });

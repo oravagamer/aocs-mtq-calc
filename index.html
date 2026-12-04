@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Rod and square air-core magnetorquer calculator: electrical power, copper and core mass, wire diameter, current and turns.">
+  <meta name="description" content="Cylinder and quadrilateral magnetorquer calculator: electrical power, copper and core mass, wire diameter, current and turns.">
   <meta name="color-scheme" content="light">
   <title>Magnetorquer calculator</title>
   <link rel="stylesheet" href="./styles.css">
@@ -14,10 +14,10 @@
 <body>
   <div class="page-shell">
     <div class="view-tabs" id="tabList" role="tablist" aria-label="Magnetorquer type">
-      <button id="tab-rod" class="view-tab" role="tab" type="button" data-tab="rod" aria-controls="calculatorView" aria-selected="true">Rod coil</button>
-      <button id="tab-air" class="view-tab" role="tab" type="button" data-tab="air" aria-controls="calculatorView" aria-selected="false" tabindex="-1">Air coil</button>
+      <button id="tab-cylinder" class="view-tab" role="tab" type="button" data-tab="cylinder" aria-controls="calculatorView" aria-selected="true">Cylinder coil</button>
+      <button id="tab-quad" class="view-tab" role="tab" type="button" data-tab="quad" aria-controls="calculatorView" aria-selected="false" tabindex="-1">Quadrilateral coil</button>
     </div>
-    <main id="calculatorView" class="app-layout" role="tabpanel" aria-labelledby="tab-rod">
+    <main id="calculatorView" class="app-layout" role="tabpanel" aria-labelledby="tab-cylinder">
       <aside class="control-panel" aria-label="Calculator inputs">
         <div id="inputSections"></div>
         <button id="resetButton" class="secondary-button" type="button">Reset defaults</button>
@@ -35,7 +35,7 @@
         </section>
         <div id="warningPanel" class="warning-panel coil-warning" role="status" hidden></div>
         <section class="visual-card">
-          <div class="card-heading"><div><h1 class="model-heading" id="designTitle">Rod magnetorquer</h1><p id="designDescription">Cylindrical magnetic core with a copper winding.</p></div><div class="selected-dimensions" id="selectedDimensions">—</div></div>
+          <div class="card-heading"><div><h1 class="model-heading" id="designTitle">Cylinder magnetorquer</h1><p id="designDescription">Cylindrical magnetic core with a copper winding.</p></div><div class="selected-dimensions" id="selectedDimensions">—</div></div>
           <div class="visual-grid coil-visuals">
             <figure class="diagram"><figcaption><strong>Coil geometry</strong><span id="geometryCaption">Axial section; schematic, not to scale</span></figcaption><svg id="geometrySvg" viewBox="0 0 560 330" role="img" aria-label="Coil geometry with input dimensions"></svg></figure>
             <figure class="diagram"><figcaption><strong>Power and copper mass</strong><span>Fixed target; outer winding dimensions varied</span></figcaption><svg id="tradeoffSvg" viewBox="0 0 560 330" role="img" aria-label="Power versus copper mass with current design highlighted"></svg></figure>
@@ -52,13 +52,13 @@
         </section>
         <section class="table-card">
           <div class="card-heading"><div><h2>Design equations</h2><p>Model equations for the active coil type, with values for the current inputs.</p></div></div>
-          <div class="table-wrap"><table class="coil-table equation-table"><thead><tr><th scope="col">Quantity</th><th scope="col">Equation</th><th scope="col">Value</th><th scope="col">Unit</th></tr></thead><tbody id="equationBody"></tbody></table></div>
+          <div class="table-wrap"><table class="coil-table equation-table"><thead><tr><th scope="col">Quantity</th><th scope="col">Equation</th><th scope="col">Value</th><th scope="col">Unit</th><th scope="col">LaTeX</th></tr></thead><tbody id="equationBody"></tbody></table></div>
         </section>
         <details class="method-card">
           <summary>Calculation method and limitations</summary>
           <div class="method-content">
-            <div><h3>Geometry and mass</h3><p id="geometryMethod"></p><p>V is the volume of copper only. The fill factor k converts the winding envelope to copper volume. M = ρ<sub>Cu</sub>V + ρ<sub>core</sub>V<sub>core</sub>; the second term is zero for the air coil.</p><p>All dimensions are converted to metres internally. Mass is displayed in grams. Resistivity is in Ω·m and density in kg/m³.</p></div>
-            <div><h3>Electrical model</h3><p id="electricalMethod"></p><p class="formula">P = ρ m² ℓ² / (V S² K²)</p><p class="formula">a = ρ m ℓ / (S K U)<br>d = 2√(a / π)<br>N = V / (ℓ a)<br>R = ρ N ℓ / a; I = U / R</p><p>m: target dipole moment (A·m²), ℓ: mean turn length (m), S: magnetic area (m²), a: bare conductor area (m²), ρ: electrical resistivity (Ω·m), U: voltage (V), K: core gain.</p></div>
+            <div><h3>Geometry and mass</h3><p id="geometryMethod"></p><p>V is the volume of copper only. The fill factor k converts the winding envelope to copper volume. M = ρ<sub>Cu</sub>V + ρ<sub>core</sub>V<sub>core</sub>; the second term is zero without a core (μ<sub>r</sub> = 1).</p><p>All dimensions are converted to metres internally. Mass is displayed in grams. Resistivity is in Ω·m and density in kg/m³.</p></div>
+            <div><h3>Electrical model</h3><p id="electricalMethod"></p><p class="formula">P = ρ m² ℓ² / (V S<sub>eff</sub>²)</p><p class="formula">q = ρ m ℓ / (S<sub>eff</sub> U)<br>d = 2√(q / π)<br>N = V / (ℓ q)<br>R = ρ N ℓ / q; I = U / R</p><p>m: target dipole moment (A·m²), ℓ: mean turn length (m), S: magnetic area (m²), S<sub>eff</sub>: effective area (S K for the cylinder, S + (K − 1)A<sub>c</sub> for the quadrilateral), q: bare conductor area (m²), ρ: electrical resistivity (Ω·m), U: voltage (V), K: core gain.</p></div>
             <div><h3>Scope and references</h3><p id="limitationsMethod"></p><p>Wire size and turn count are continuous estimates, not a winding specification. Choose an available insulated wire, an integer turn count and verify the finished coil separately. No temperature rise, driver loss, inductive transient, end-turn correction or thermal limit is calculated.</p><p><a href="./references/magnetorquer_navrh-2.pdf">Square air-coil derivation (PDF)</a><br><a href="./references/core_magnetorquer_navrh.pdf">Rod-coil derivation (PDF)</a><br><a href="./references/rod_magnetorquer_sweep.py">Supplied rod sweep (Python)</a></p></div>
           </div>
         </details>

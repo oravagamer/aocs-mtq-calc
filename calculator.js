@@ -36,7 +36,9 @@
       const r = p.rodRadius / 1000, outer = p.outerRadius / 1000;
       const length = p.rodLength / 1000, winding = p.windingLength / 1000;
       if (outer <= r) return fail('Outer winding radius must be greater than the core radius.');
-      area = Math.PI * r * r;
+      // Turn area at the mean winding radius, as for the quadrilateral; the core adds (K − 1)·πr².
+      const meanRadius = (outer + r) / 2;
+      area = Math.PI * meanRadius * meanRadius;
       if (cored) {
         if (winding > length) return fail('Winding length must not exceed the core length.');
         const aspect = length / r;
@@ -44,13 +46,12 @@
         nd = 4 * (Math.log(aspect) - 1) / (aspect * aspect - 4 * Math.log(aspect));
         if (!(nd > 0 && nd < 1)) return fail('The supplied demagnetization formula is outside its usable numerical range.');
         gain = 1 + (p.permeability - 1) / (1 + (p.permeability - 1) * nd);
-        coreArea = area;
-        coreVolume = area * length;
+        coreArea = Math.PI * r * r;
+        coreVolume = coreArea * length;
         if (aspect < 10) warnings.push('Short core: the supplied demagnetization approximation has no validated accuracy range in the references.');
       }
       volume = Math.PI * (outer * outer - r * r) * winding * p.fill;
-      turnLength = 2 * Math.PI * (outer + r) / 2;
-      effectiveArea = area * gain;
+      turnLength = 2 * Math.PI * meanRadius;
     } else {
       const sa = p.sideA / 1000, sb = p.sideB / 1000, width = p.width / 1000, thickness = p.thickness / 1000;
       if (width >= Math.min(sa, sb)) return fail('In-plane winding width must be smaller than both mean coil sides.');
@@ -65,8 +66,8 @@
         if (!(nd > 0 && nd < 1)) return fail('The prism demagnetization factor is outside its usable numerical range.');
         gain = 1 + (p.permeability - 1) / (1 + (p.permeability - 1) * nd);
       }
-      effectiveArea = area + (gain - 1) * coreArea;
     }
+    effectiveArea = area + (gain - 1) * coreArea;
     const power = p.resistivity * p.moment ** 2 * turnLength ** 2 / (volume * effectiveArea ** 2);
     const wireArea = p.resistivity * p.moment * turnLength / (effectiveArea * p.voltage);
     const diameter = 2 * Math.sqrt(wireArea / Math.PI);

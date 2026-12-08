@@ -27,11 +27,12 @@
           <div><span class="status-dot" id="resultStatusDot"></span><strong id="resultStatus">Calculating</strong></div>
           <div class="toolbar-facts"><span>Continuous winding model</span><span id="modelFact">Core + copper</span></div>
         </div>
-        <section class="metric-grid" aria-label="Design summary">
+        <section class="metric-grid coil-metrics" aria-label="Design summary">
           <article class="metric-card primary-metric"><span class="metric-label">Electrical power</span><strong id="metricPower">—</strong><small>At target dipole moment</small></article>
           <article class="metric-card"><span class="metric-label">Material mass</span><strong id="metricMass">—</strong><small id="massNote">Copper + core</small></article>
           <article class="metric-card"><span class="metric-label">Current</span><strong id="metricCurrent">—</strong><small>At entered voltage</small></article>
           <article class="metric-card"><span class="metric-label">Bare wire diameter</span><strong id="metricDiameter">—</strong><small>Ideal calculated size</small></article>
+          <article class="metric-card"><span class="metric-label">Number of turns</span><strong id="metricTurns">—</strong><small id="turnsNote">Rounded continuous estimate</small></article>
         </section>
         <div id="warningPanel" class="warning-panel coil-warning" role="status" hidden></div>
         <section class="visual-card">
@@ -58,7 +59,7 @@
           <summary>Calculation method and limitations</summary>
           <div class="method-content">
             <div><h3>Geometry and mass</h3><p id="geometryMethod"></p><p>V is the volume of copper only. The fill factor k converts the winding envelope to copper volume. M = ρ<sub>Cu</sub>V + ρ<sub>core</sub>V<sub>core</sub>; the second term is zero without a core (μ<sub>r</sub> = 1).</p><p>All dimensions are converted to metres internally. Mass is displayed in grams. Resistivity is in Ω·m and density in kg/m³.</p></div>
-            <div><h3>Electrical model</h3><p id="electricalMethod"></p><p class="formula">P = ρ m² ℓ² / (V S<sub>eff</sub>²)</p><p class="formula">q = ρ m ℓ / (S<sub>eff</sub> U)<br>d = 2√(q / π)<br>N = V / (ℓ q)<br>R = ρ N ℓ / q; I = U / R</p><p>m: target dipole moment (A·m²), ℓ: mean turn length (m), S: magnetic area (m²), S<sub>eff</sub>: effective area (S K for the cylinder, S + (K − 1)A<sub>c</sub> for the quadrilateral), q: bare conductor area (m²), ρ: electrical resistivity (Ω·m), U: voltage (V), K: core gain.</p></div>
+            <div><h3>Electrical model</h3><p id="electricalMethod"></p><p class="formula">P = ρ m² ℓ² / (V S<sub>eff</sub>²)</p><p class="formula">q = ρ m ℓ / (S<sub>eff</sub> U)<br>d = 2√(q / π)<br>N = V / (ℓ q)<br>R = ρ N ℓ / q; I = U / R</p><p>m: target dipole moment (A·m²), ℓ: mean turn length (m), S: mean turn area (m²), A<sub>c</sub>: core cross-section (m², zero without a core), S<sub>eff</sub> = S + (K − 1)A<sub>c</sub>: effective area, q: bare conductor area (m²), ρ: electrical resistivity (Ω·m), U: voltage (V), K: core gain.</p></div>
             <div><h3>Scope and references</h3><p id="limitationsMethod"></p><p>Wire size and turn count are continuous estimates, not a winding specification. Choose an available insulated wire, an integer turn count and verify the finished coil separately. No temperature rise, driver loss, inductive transient, end-turn correction or thermal limit is calculated.</p><p><a href="./references/magnetorquer_navrh-2.pdf">Square air-coil derivation (PDF)</a><br><a href="./references/core_magnetorquer_navrh.pdf">Rod-coil derivation (PDF)</a><br><a href="./references/rod_magnetorquer_sweep.py">Supplied rod sweep (Python)</a></p></div>
           </div>
         </details>

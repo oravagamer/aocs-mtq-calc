@@ -37,3 +37,10 @@
 .field.is-disabled input { cursor: not-allowed; }
 :root { font-family: "Segoe UI", Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif; }
 .view-tab { font-family: "Segoe UI", Inter, sans-serif; }
+/* Five summary cards: one row on wide screens; below 1320 px power spans the first row, then 2 × 2. */
+.metric-grid.coil-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1320px) {
+  .metric-grid.coil-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coil-metrics .primary-metric { grid-column: 1 / -1; }
+}
+@media (max-width: 680px) { .metric-grid.coil-metrics { grid-template-columns: 1fr; } }

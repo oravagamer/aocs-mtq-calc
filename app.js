@@ -45,10 +45,10 @@
     $('designTitle').textContent = kind === 'cylinder' ? 'Cylinder magnetorquer' : 'Quadrilateral magnetorquer';
     $('geometryCaption').textContent = kind === 'cylinder' ? 'Axial section; schematic, not to scale' : 'Plan view; schematic, not to scale';
     $('geometryMethod').textContent = kind === 'cylinder'
-      ? 'r: core radius; rₒ: outer winding radius; L: core length; Lw: winding length. S = πr²; Vcore = SL; ℓ = 2π(rₒ + r)/2; V = π(rₒ² − r²)Lw k. Mean turn radius follows the supplied Python script. With μr = 1 there is no core: r is the bore radius and the core mass is zero.'
+      ? 'r: core radius; rₒ: outer winding radius; L: core length; Lw: winding length. Mean turn radius r_m = (rₒ + r)/2, as in the supplied Python script. S = πr_m² (mean turn area); ℓ = 2πr_m; V = π(rₒ² − r²)Lw k; A_c = πr²; Vcore = A_c L. With μr = 1 there is no core: r is the bore radius and the core mass is zero.'
       : 'a, b: mean sides; w: in-plane winding width; t: out-of-plane thickness; L: core thickness. S = ab; ℓ = 2(a + b); V = 2(a + b)wtk. The copper volume follows a rectangular annular pack: outer sides a + w, b + w; inner sides a − w, b − w. The mean-area approximation is used for every turn. A core (μr > 1) fills the inner opening: A_c = (a − w)(b − w), Vcore = A_c L.';
     $('electricalMethod').textContent = kind === 'cylinder'
-      ? 'Nd = 4[ln(L/r) − 1] / [(L/r)² − 4ln(L/r)]. K = 1 + (μr − 1) / [1 + (μr − 1)Nd]; S_eff = SK. S is the core cross-sectional area. These expressions follow the rod PDF and Python script. K = 1 when μr = 1.'
+      ? 'Nd = 4[ln(L/r) − 1] / [(L/r)² − 4ln(L/r)] and K = 1 + (μr − 1) / [1 + (μr − 1)Nd] follow the rod PDF and Python script. S_eff = S + (K − 1)A_c: each turn links its own mean area plus the extra core flux. The sources use S_eff = A_c K, which omits the air annulus between core and mean turn (about 1 % in S_eff and 2.5 % in power for the defaults) and, without a core, would use the bore instead of the turn area. K = 1 and S_eff = S when μr = 1.'
       : 'Without a core K = 1, S_eff = S and P = 4ρm²(a + b)²/(Va²b²), which reduces to the square-coil PDF result 16ρm²/(VS) for a = b. With a core, Nd is the Aharoni (1998) axial factor of a uniformly magnetized (a − w) × (b − w) × L prism, K = 1 + (μr − 1)/[1 + (μr − 1)Nd] and S_eff = S + (K − 1)A_c.';
     $('limitationsMethod').textContent = kind === 'cylinder'
       ? 'The rod is treated as linear with a geometry-dependent demagnetization factor. The code rejects L/r ≤ e because the provided formula no longer gives a positive factor, and flags L/r < 10 as a caution, not a validated accuracy boundary. Saturation estimate msat = Bsat Vcore / μ₀ follows the Python script; it is not a nonlinear B–H model. Linear electrical outputs are suppressed at or above this estimate.'
@@ -108,20 +108,21 @@
     let geometry, power;
     if (kind === 'cylinder') {
       geometry = [
-        ['Magnetic area', eq(s.S, s.pi, sup(s.r, mn(2))), 'S = \\pi r^2', r.area * 1e6, 'mm²'],
+        ['Mean turn area', eq(s.S, s.pi, sup(mrow(paren(frac(mrow(s.ro, mo('+'), s.r), mn(2)))), mn(2))), 'S = \\pi \\left(\\frac{r_o + r}{2}\\right)^2', r.area * 1e6, 'mm²'],
         ['Mean turn length', eq(s.l, mn(2), s.pi, frac(mrow(s.ro, mo('+'), s.r), mn(2))), '\\ell = 2\\pi \\frac{r_o + r}{2}', r.turnLength * 1000, 'mm'],
         ['Copper volume', eq(s.V, s.pi, paren(sup(s.ro, mn(2)), mo('−'), sup(s.r, mn(2))), s.Lw, s.k), 'V = \\pi (r_o^2 - r^2) L_w k', r.volume * 1e6, 'cm³'],
         ...(r.cored === false ? [] : [
-          ['Core volume', eq(s.Vcore, s.S, s.L), 'V_\\mathrm{core} = S L', r.coreVolume * 1e6, 'cm³'],
+          ['Core area', eq(s.Ac, s.pi, sup(s.r, mn(2))), 'A_\\mathrm{c} = \\pi r^2', r.coreArea * 1e6, 'mm²'],
+          ['Core volume', eq(s.Vcore, s.Ac, s.L), 'V_\\mathrm{core} = A_\\mathrm{c} L', r.coreVolume * 1e6, 'cm³'],
           ['Demagnetization factor', eq(s.Nd, frac(mn(4) + mo('[') + ln(s.Lr) + mo('−') + mn(1) + mo(']'), sup(mrow(paren(s.Lr)), mn(2)) + mo('−') + mn(4) + ln(s.Lr))), 'N_d = \\frac{4\\left[\\ln(L/r) - 1\\right]}{(L/r)^2 - 4\\ln(L/r)}', r.nd, '—']]),
         gainRow,
-        ['Effective area', eq(s.Seff, s.S, s.K), 'S_\\mathrm{eff} = S K', r.effectiveArea * 1e6, 'mm²'],
+        ['Effective area', eq(s.Seff, s.S, mo('+'), paren(s.K, mo('−'), mn(1)), s.Ac), 'S_\\mathrm{eff} = S + (K - 1) A_\\mathrm{c}', r.effectiveArea * 1e6, 'mm²'],
         ...(r.cored === false ? [] : [satRow])
       ];
       power = [eq(s.P, frac(s.rho + sup(s.m, mn(2)) + sup(s.l, mn(2)), s.V + sup(s.Seff, mn(2)))), 'P = \\frac{\\rho m^2 \\ell^2}{V S_\\mathrm{eff}^2}'];
     } else {
       geometry = [
-        ['Magnetic area', eq(s.S, s.a, s.b), 'S = a b', r.area * 1e6, 'mm²'],
+        ['Mean turn area', eq(s.S, s.a, s.b), 'S = a b', r.area * 1e6, 'mm²'],
         ['Mean turn length', eq(s.l, mn(2), paren(s.a, mo('+'), s.b)), '\\ell = 2(a + b)', r.turnLength * 1000, 'mm'],
         ['Copper volume', eq(s.V, mn(2), paren(s.a, mo('+'), s.b), s.w, s.t, s.k), 'V = 2(a + b) w t k', r.volume * 1e6, 'cm³'],
         ...(r.cored === false ? [] : [
@@ -189,6 +190,9 @@
     $('metricMass').textContent = r.valid ? val(r.mass * 1000, 'g', 2) : '—';
     $('metricCurrent').textContent = supported ? val(r.current * 1000, 'mA', 2) : '—';
     $('metricDiameter').textContent = supported ? val(r.diameter * 1000, 'mm', 4) : '—';
+    // Whole turns for winding; below one turn the continuous value is shown instead of a misleading 0.
+    $('metricTurns').textContent = supported ? fmt(r.turns >= 1 ? Math.round(r.turns) : r.turns, 2) : '—';
+    $('turnsNote').textContent = supported ? `Continuous N = ${fmt(r.turns, 2)}` : 'Rounded continuous estimate';
     const warnings = r.valid ? r.warnings : [r.error];
     $('resultStatus').textContent = !r.valid ? 'Check inputs' : r.saturated ? 'Saturation estimate exceeded' : warnings.length ? 'Review model limits' : 'Calculated';
     $('resultStatusDot').className = `status-dot ${!r.valid || r.saturated ? 'is-error' : warnings.length ? '' : 'is-good'}`;
@@ -207,7 +211,7 @@
       : `${fmt(p.sideA)} × ${fmt(p.sideB)} mm mean sides${r.cored ? ', cored' : ''}`;
     const row = (name, number, unit, dp = 3, electrical = false) => [name, electrical && !supported ? '—' : fmt(number, dp), unit];
     const rows = [row('Copper mass', r.copperMass * 1000, 'g'), row('Core mass', r.coreMass * 1000, 'g'), row('Total material mass', r.mass * 1000, 'g'),
-      row('Copper volume', r.volume * 1e6, 'cm³'), row('Mean turn length', r.turnLength * 1000, 'mm'), row('Magnetic area S', r.area * 1e6, 'mm²'),
+      row('Copper volume', r.volume * 1e6, 'cm³'), row('Mean turn length', r.turnLength * 1000, 'mm'), row('Mean turn area S', r.area * 1e6, 'mm²'),
       row('Effective area S_eff', r.effectiveArea * 1e6, 'mm²'),
       row('Turn count (continuous)', r.turns, 'turns', 2, true), row('Wire length', r.wireLength, 'm', 2, true), row('Resistance', r.resistance, 'Ω', 4, true)];
     if (r.cored) rows.push(row('Demagnetization factor Nd', r.nd, '—', 6), row('Core gain K', r.gain, '—', 3), row('Saturation moment (source estimate)', r.saturationMoment, 'A·m²', 3), row('Target / saturation estimate', 100 * p.moment / r.saturationMoment, '%', 2));

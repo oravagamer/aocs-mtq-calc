@@ -3,14 +3,27 @@ const assert = require('node:assert/strict');
 const {calculate, defaults, prismNd} = require('../calculator.js');
 const near = (a, b, tolerance = 1e-11) => assert.ok(Math.abs(a-b) <= tolerance * Math.max(Math.abs(b), 1e-12), `${a} != ${b}`);
 
-test('rod default agrees with the supplied Python functions', () => {
-  const r = calculate('cylinder', defaults.cylinder);
+test('rod design agrees with the supplied Python functions (script default m = 0.25 A m^2)', () => {
+  const r = calculate('cylinder', {...defaults.cylinder, moment: 0.25});
   assert.equal(r.valid, true);
-  const reference = {power: 0.1063638570912456, diameter: 0.00015537088884176332,
-    turns: 3481.086008430192, copperMass: 0.018578122316268604,
-    coreMass: 0.01930194526365569, gain: 44.32770650369886,
-    nd: 0.020573654338404947, saturationMoment: 1.216};
+  const reference = {copperMass: 0.018578122316268604, coreMass: 0.01930194526365569,
+    gain: 44.32770650369886, nd: 0.020573654338404947, saturationMoment: 1.216};
   for (const [key, expected] of Object.entries(reference)) near(r[key], expected);
+  // The script uses S_eff = A_c K; this calculator adds the air annulus up to the mean turn radius.
+  // Power scales with S_eff^-2, wire area with S_eff^-1 and turns with S_eff.
+  const ratio = Math.PI * 0.004 ** 2 * r.gain / r.effectiveArea;
+  near(r.effectiveArea, Math.PI * 0.005 ** 2 + (r.gain - 1) * Math.PI * 0.004 ** 2);
+  near(r.power, 0.1063638570912456 * ratio ** 2);
+  near(r.diameter, 0.00015537088884176332 * Math.sqrt(ratio));
+  near(r.turns, 3481.086008430192 / ratio);
+});
+
+test('cylinder without a core uses the mean turn area and is continuous with a weak core', () => {
+  const p = {...defaults.cylinder, permeability: 1}, air = calculate('cylinder', p);
+  near(air.effectiveArea, Math.PI * 0.005 ** 2);
+  const weak = calculate('cylinder', {...p, permeability: 1 + 1e-9});
+  assert.equal(weak.cored, true);
+  near(weak.power, air.power, 1e-6); near(weak.turns, air.turns, 1e-6);
 });
 
 test('quad default (a = b, no core) reproduces P = 16 rho m^2 / (V S) and copper density mass', () => {
@@ -18,7 +31,8 @@ test('quad default (a = b, no core) reproduces P = 16 rho m^2 / (V S) and copper
   assert.equal(r.valid, true);
   near(r.volume, 4.8e-6);
   near(r.area, 0.0064);
-  near(r.power, 0.5777994791666666);
+  near(r.power, 16 * defaults.quad.resistivity * defaults.quad.moment ** 2 / (r.volume * r.area));
+  near(calculate('quad', {...defaults.quad, moment: 0.25}).power, 0.5777994791666666);
   near(r.mass, 0.043008);
   assert.equal(r.coreMass, 0);
   assert.equal(r.gain, 1);

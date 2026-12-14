@@ -352,7 +352,6 @@ a {
   font-size: 0.65rem;
   line-height: 24px;
   text-align: center;
-  text-transform: uppercase;
 }
 
 .toggle-row {
@@ -823,6 +822,11 @@ th {
   font-weight: 690;
   letter-spacing: 0.02em;
   text-transform: uppercase;
+}
+
+/* Unit symbols are case-sensitive (mH ≠ MH), so they keep their case inside uppercase headers. */
+th .unit {
+  text-transform: none;
 }
 
 tbody tr {

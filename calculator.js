@@ -78,8 +78,24 @@
     const copperMass = volume * p.copperDensity;
     const coreMass = coreVolume * p.coreDensity;
     const saturationMoment = cored ? p.saturation * coreVolume / MU0 : null;
-    const values = [power, wireArea, diameter, turns, wireLength, resistance, current, copperMass, coreMass];
-    if (values.some(v => !Number.isFinite(v)) || values.slice(0, 8).some(v => v <= 0)) {
+    // N·I = m / S_eff does not depend on the supply voltage.
+    const ampereTurns = turns * current;
+    // Cored: H_a = N·I / L is the applied field that gives the core moment (K − 1)·N·I·A_c in S_eff, and
+    // B = μ0 μr H_a / [1 + (μr − 1) Nd]; Φ is the flux through the core cross-section.
+    // Air: field at the coil centre (finite solenoid, or rectangular loop of mean sides) and Φ ≈ B·S.
+    let appliedField = null, induction, flux;
+    if (cored) {
+      appliedField = ampereTurns / ((kind === 'cylinder' ? p.rodLength : p.coreLength) / 1000);
+      induction = MU0 * p.permeability * appliedField / (1 + (p.permeability - 1) * nd);
+      flux = induction * coreArea;
+    } else {
+      induction = kind === 'cylinder'
+        ? MU0 * ampereTurns / Math.hypot(p.windingLength / 1000, 2 * Math.sqrt(area / Math.PI))
+        : 2 * MU0 * ampereTurns * Math.hypot(p.sideA, p.sideB) / (Math.PI * p.sideA * p.sideB) * 1000;
+      flux = induction * area;
+    }
+    const values = [power, wireArea, diameter, turns, wireLength, resistance, current, induction, flux, copperMass, coreMass];
+    if (values.some(v => !Number.isFinite(v)) || values.slice(0, 10).some(v => v <= 0)) {
       return fail('These parameters exceed the numerical range. Use less extreme values.');
     }
     const depth = kind === 'cylinder' ? p.outerRadius - p.rodRadius : Math.min(p.width, p.thickness);
@@ -88,8 +104,8 @@
     }
     if (turns < 1) warnings.push('The continuous model gives fewer than one turn; this is not a realizable winding.');
     const saturated = saturationMoment !== null && p.moment >= saturationMoment;
-    if (saturated) warnings.push('Target reaches or exceeds the source saturation estimate. Linear power and wire-sizing results are unavailable.');
-    return {valid: true, kind, cored, power, wireArea, diameter, turns, wireLength, resistance, current,
+    if (saturated) warnings.push('Target reaches or exceeds the source saturation estimate. Linear power and wire-sizing results are unavailable.');    return {valid: true, kind, cored, power, wireArea, diameter, turns, wireLength, resistance, current,
+      ampereTurns, appliedField, induction, flux,
       copperMass, coreMass, mass: copperMass + coreMass, volume, coreVolume, coreArea, turnLength,
       area, effectiveArea, gain, nd, saturationMoment, saturated, warnings};
   }

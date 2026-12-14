@@ -121,3 +121,22 @@ test('cored quad adds core mass, gain and lowers power', () => {
   assert.ok(cored.power < air.power);
   near(cored.turns * cored.current * cored.effectiveArea, defaults.quad.moment);
 });
+
+test('induction and flux follow the coil model and do not depend on voltage', () => {
+  const {MU0} = require('../calculator.js');
+  for (const kind of ['cylinder', 'quad']) for (const permeability of [1, 400]) {
+    const p = {...defaults[kind], permeability}, r = calculate(kind, p), high = calculate(kind, {...p, voltage: p.voltage * 4});
+    near(r.ampereTurns, p.moment / r.effectiveArea);
+    near(high.induction, r.induction); near(high.flux, r.flux);
+    if (r.cored) {
+      // Core magnetization M = B/μ0 − H_int with H_int = B/(μ0 μr) must carry the core moment (K − 1)·N·I·A_c.
+      const M = r.induction / MU0 * (1 - 1 / permeability);
+      near(M * r.coreVolume, (r.gain - 1) * r.ampereTurns * r.coreArea);
+      near(r.flux, r.induction * r.coreArea);
+    } else near(r.flux, r.induction * r.area);
+  }
+  const square = calculate('quad', defaults.quad);
+  near(square.induction, 2 * Math.SQRT2 * MU0 * square.ampereTurns / (Math.PI * 0.08));
+  const air = calculate('cylinder', {...defaults.cylinder, permeability: 1});
+  near(air.induction, MU0 * air.ampereTurns / Math.hypot(0.055, 0.01));
+});

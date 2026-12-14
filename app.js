@@ -145,8 +145,22 @@
       ['Turn count', eq(s.N, frac(s.V, s.l + s.q)), 'N = \\frac{V}{\\ell q}', r.turns, '—'],
       ['Wire length', eq(s.lwire, s.N, s.l), 'l_\\mathrm{wire} = N \\ell', r.wireLength, 'm'],
       ['Resistance', eq(s.R, frac(s.rho + s.lwire, s.q)), 'R = \\frac{\\rho\\, l_\\mathrm{wire}}{q}', r.resistance, 'Ω'],
-      ['Current', eq(s.I, frac(s.U, s.R)), 'I = \\frac{U}{R}', r.current * 1000, 'mA']
-    ].map(row => [...row, true]);
+      ['Current', eq(s.I, frac(s.U, s.R)), 'I = \\frac{U}{R}', r.current * 1000, 'mA'],
+      ['Ampere-turns', eq(mrow(s.N, s.I), frac(s.m, s.Seff)), 'N I = \\frac{m}{S_\\mathrm{eff}}', r.ampereTurns, 'A']
+    ];
+    const mu0 = sub(mi('μ'), mn(0)), B = mi('B'), Phi = mi('Φ'), Ha = subt('H', 'a');
+    const magnetic = r.cored === false ? [
+      kind === 'cylinder'
+        ? ['Magnetic induction (centre)', eq(B, frac(mu0 + s.N + s.I, sqrt(sup(s.Lw, mn(2)), mo('+'), sup(mrow(paren(s.ro, mo('+'), s.r)), mn(2))))), 'B = \\frac{\\mu_0 N I}{\\sqrt{L_w^2 + (r_o + r)^2}}', r.induction * 1000, 'mT']
+        : ['Magnetic induction (centre)', eq(B, frac(mn(2) + mu0 + s.N + s.I + sqrt(sup(s.a, mn(2)), mo('+'), sup(s.b, mn(2))), s.pi + s.a + s.b)), 'B = \\frac{2 \\mu_0 N I \\sqrt{a^2 + b^2}}{\\pi a b}', r.induction * 1000, 'mT'],
+      ['Magnetic flux', eq(Phi, B, s.S), '\\Phi = B S', r.flux * 1e6, 'µWb']
+    ] : [
+      ['Applied field', eq(Ha, frac(mrow(s.N, s.I), s.L)), 'H_\\mathrm{a} = \\frac{N I}{L}', r.appliedField, 'A/m'],
+      ['Core induction', eq(B, frac(mu0 + s.mur + Ha, mrow(mn(1), mo('+'), paren(s.mur, mo('−'), mn(1)), s.Nd))), 'B = \\frac{\\mu_0 \\mu_r H_\\mathrm{a}}{1 + (\\mu_r - 1) N_d}', r.induction * 1000, 'mT'],
+      ['Core magnetic flux', eq(Phi, B, s.Ac), '\\Phi = B A_\\mathrm{c}', r.flux * 1e6, 'µWb']
+    ];
+    electrical.push(...magnetic);
+    electrical.forEach(row => row.push(true));
     const mass = [['Material mass', eq(mi('M'), sub(s.rho, '<mtext>Cu</mtext>'), s.V, ...(r.cored === false ? [] : [mo('+'), sub(s.rho, '<mtext>core</mtext>'), s.Vcore])),
       r.cored === false ? 'M = \\rho_\\mathrm{Cu} V' : 'M = \\rho_\\mathrm{Cu} V + \\rho_\\mathrm{core} V_\\mathrm{core}', r.mass * 1000, 'g']];
     return [...geometry, ...electrical, ...mass];
@@ -213,8 +227,11 @@
     const rows = [row('Copper mass', r.copperMass * 1000, 'g'), row('Core mass', r.coreMass * 1000, 'g'), row('Total material mass', r.mass * 1000, 'g'),
       row('Copper volume', r.volume * 1e6, 'cm³'), row('Mean turn length', r.turnLength * 1000, 'mm'), row('Mean turn area S', r.area * 1e6, 'mm²'),
       row('Effective area S_eff', r.effectiveArea * 1e6, 'mm²'),
-      row('Turn count (continuous)', r.turns, 'turns', 2, true), row('Wire length', r.wireLength, 'm', 2, true), row('Resistance', r.resistance, 'Ω', 4, true)];
-    if (r.cored) rows.push(row('Demagnetization factor Nd', r.nd, '—', 6), row('Core gain K', r.gain, '—', 3), row('Saturation moment (source estimate)', r.saturationMoment, 'A·m²', 3), row('Target / saturation estimate', 100 * p.moment / r.saturationMoment, '%', 2));
+      row('Turn count (continuous)', r.turns, 'turns', 2, true), row('Wire length', r.wireLength, 'm', 2, true), row('Resistance', r.resistance, 'Ω', 4, true),
+      row('Ampere-turns N·I', r.ampereTurns, 'A', 3, true), row(r.cored ? 'Core induction B' : 'Centre induction B', r.induction * 1000, 'mT', 3, true),
+      row(r.cored ? 'Core magnetic flux Φ' : 'Magnetic flux Φ', r.flux * 1e6, 'µWb', 4, true)];
+    if (r.cored) rows.push(row('Demagnetization factor Nd', r.nd, '—', 6), row('Core gain K', r.gain, '—', 3), row('Saturation moment (source estimate)', r.saturationMoment, 'A·m²', 3), row('Target / saturation estimate', 100 * p.moment / r.saturationMoment, '%', 2),
+      row('Core induction / saturation induction', 100 * r.induction / p.saturation, '%', 2, true));
     $('detailBody').innerHTML = rows.map(([name, number, unit]) => `<tr><td>${name}</td><td>${number}</td><td>${unit}</td></tr>`).join('');
     const voltages = [...new Set([1.5, 2.5, 3.3, 5, 8, p.voltage])].sort((a, b) => a - b);
     $('voltageBody').innerHTML = voltages.map(voltage => {

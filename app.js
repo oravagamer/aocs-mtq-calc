@@ -24,6 +24,7 @@
     copperDensity: ['Copper density', 'kg/m³', 'any'], coreDensity: ['Core density', 'kg/m³', 'any']
   };
   const fmt = (n, dp = 3) => !Number.isFinite(n) ? '—' : n !== 0 && (Math.abs(n) < 10 ** -dp || Math.abs(n) >= 1e8) ? n.toExponential(3) : n.toLocaleString('en-GB', {minimumFractionDigits: 0, maximumFractionDigits: dp});
+  const mH = henry => henry === null ? NaN : henry * 1000;
   const val = (n, u, dp = 3) => Number.isFinite(n) ? `${fmt(n, dp)} ${u}` : '—';
   function field(key) {
     const [label, unit, step, help] = specs[key];
@@ -148,19 +149,38 @@
       ['Current', eq(s.I, frac(s.U, s.R)), 'I = \\frac{U}{R}', r.current * 1000, 'mA'],
       ['Ampere-turns', eq(mrow(s.N, s.I), frac(s.m, s.Seff)), 'N I = \\frac{m}{S_\\mathrm{eff}}', r.ampereTurns, 'A']
     ];
-    const mu0 = sub(mi('μ'), mn(0)), B = mi('B'), Phi = mi('Φ'), Ha = subt('H', 'a');
+    const mu0 = sub(mi('μ'), mn(0)), Phi = mi('Φ'), Ha = subt('H', 'a');
+    // Flux = centre (air) or core induction times the turn or core area, written out without a separate B row.
     const magnetic = r.cored === false ? [
       kind === 'cylinder'
-        ? ['Magnetic induction (centre)', eq(B, frac(mu0 + s.N + s.I, sqrt(sup(s.Lw, mn(2)), mo('+'), sup(mrow(paren(s.ro, mo('+'), s.r)), mn(2))))), 'B = \\frac{\\mu_0 N I}{\\sqrt{L_w^2 + (r_o + r)^2}}', r.induction * 1000, 'mT']
-        : ['Magnetic induction (centre)', eq(B, frac(mn(2) + mu0 + s.N + s.I + sqrt(sup(s.a, mn(2)), mo('+'), sup(s.b, mn(2))), s.pi + s.a + s.b)), 'B = \\frac{2 \\mu_0 N I \\sqrt{a^2 + b^2}}{\\pi a b}', r.induction * 1000, 'mT'],
-      ['Magnetic flux', eq(Phi, B, s.S), '\\Phi = B S', r.flux * 1e6, 'µWb']
+        ? ['Magnetic flux', eq(Phi, frac(mu0 + s.N + s.I + s.S, sqrt(sup(s.Lw, mn(2)), mo('+'), sup(mrow(paren(s.ro, mo('+'), s.r)), mn(2))))), '\\Phi = \\frac{\\mu_0 N I S}{\\sqrt{L_w^2 + (r_o + r)^2}}', r.flux * 1e6, 'µWb']
+        : ['Magnetic flux', eq(Phi, frac(mn(2) + mu0 + s.N + s.I + sqrt(sup(s.a, mn(2)), mo('+'), sup(s.b, mn(2))), s.pi)), '\\Phi = \\frac{2 \\mu_0 N I \\sqrt{a^2 + b^2}}{\\pi}', r.flux * 1e6, 'µWb']
     ] : [
       ['Applied field', eq(Ha, frac(mrow(s.N, s.I), s.L)), 'H_\\mathrm{a} = \\frac{N I}{L}', r.appliedField, 'A/m'],
-      ['Core induction', eq(B, frac(mu0 + s.mur + Ha, mrow(mn(1), mo('+'), paren(s.mur, mo('−'), mn(1)), s.Nd))), 'B = \\frac{\\mu_0 \\mu_r H_\\mathrm{a}}{1 + (\\mu_r - 1) N_d}', r.induction * 1000, 'mT'],
-      ['Core magnetic flux', eq(Phi, B, s.Ac), '\\Phi = B A_\\mathrm{c}', r.flux * 1e6, 'µWb']
+      ['Core magnetic flux', eq(Phi, frac(mu0 + s.mur + Ha + s.Ac, mrow(mn(1), mo('+'), paren(s.mur, mo('−'), mn(1)), s.Nd))), '\\Phi = \\frac{\\mu_0 \\mu_r H_\\mathrm{a} A_\\mathrm{c}}{1 + (\\mu_r - 1) N_d}', r.flux * 1e6, 'µWb']
     ];
-    electrical.push(...magnetic);
+    const Lc = subt('L', 'coil'), Lair = subt('L', 'air'), Lcore = subt('L', 'core'), rm = sub(mi('r'), mi('m'));
+    const where = (...x) => '<mspace width="1em"/>' + x.join(mo(',') + '<mspace width="0.5em"/>');
+    const airRow = kind === 'cylinder'
+      ? eq(r.cored === false ? Lc : Lair, frac(mu0 + sup(s.N, mn(2)) + s.pi + paren(sup(s.ro, mn(2)), mo('+'), s.ro, s.r, mo('+'), sup(s.r, mn(2))), mrow(mn(3), paren(s.Lw, mo('+'), mn('0.9'), rm))),
+        where(rm + mo('=') + frac(mrow(s.ro, mo('+'), s.r), mn(2))))
+      : eq(r.cored === false ? Lc : Lair, frac(mu0 + sup(s.N, mn(2)), s.pi), mo('['), s.a, ln(frac(mrow(mn(2), s.a), mi('g'))), mo('+'), s.b, ln(frac(mrow(mn(2), s.b), mi('g'))),
+        mo('−'), s.a, ln(frac(mrow(s.a, mo('+'), mi('d')), s.b)), mo('−'), s.b, ln(frac(mrow(s.b, mo('+'), mi('d')), s.a)), mo('+'), mn(2), paren(mi('d'), mo('−'), s.a, mo('−'), s.b), mo(']'));
+    // The loop formula is too wide to carry its definitions inline, so d and g get rows of their own.
+    const loopTerms = kind === 'cylinder' ? [] : [
+      ['Loop diagonal', eq(mi('d'), sqrt(sup(s.a, mn(2)), mo('+'), sup(s.b, mn(2)))), 'd = \\sqrt{a^2 + b^2}', Math.hypot(p.sideA, p.sideB), 'mm'],
+      ['Bundle mean radius', eq(mi('g'), mn('0.2235'), paren(s.w, mo('+'), s.t)), 'g = 0.2235 (w + t)', 0.2235 * (p.width + p.thickness), 'mm']];
+    const airLatex = (kind === 'cylinder'
+      ? '= \\frac{\\mu_0 N^2 \\pi (r_o^2 + r_o r + r^2)}{3 (L_w + 0.9 r_m)}, \\quad r_m = \\frac{r_o + r}{2}'
+      : '= \\frac{\\mu_0 N^2}{\\pi}\\left[a \\ln\\frac{2a}{g} + b \\ln\\frac{2b}{g} - a \\ln\\frac{a + d}{b} - b \\ln\\frac{b + d}{a} + 2(d - a - b)\\right]');
+    const inductance = r.cored === false
+      ? [['Inductance', airRow, 'L_\\mathrm{coil} ' + airLatex, mH(r.inductance), 'mH']]
+      : [['Air-coil inductance', airRow, 'L_\\mathrm{air} ' + airLatex, r.airInductance * 1000, 'mH'],
+        ['Core inductance', eq(Lcore, frac(mu0 + paren(s.K, mo('−'), mn(1)) + sup(s.N, mn(2)) + s.Ac, s.L)), 'L_\\mathrm{core} = \\frac{\\mu_0 (K - 1) N^2 A_\\mathrm{c}}{L}', r.coreInductance * 1000, 'mH'],
+        ['Inductance', eq(Lc, Lair, mo('+'), Lcore), 'L_\\mathrm{coil} = L_\\mathrm{air} + L_\\mathrm{core}', mH(r.inductance), 'mH']];
+    electrical.push(...inductance, ...magnetic);
     electrical.forEach(row => row.push(true));
+    geometry.push(...loopTerms);
     const mass = [['Material mass', eq(mi('M'), sub(s.rho, '<mtext>Cu</mtext>'), s.V, ...(r.cored === false ? [] : [mo('+'), sub(s.rho, '<mtext>core</mtext>'), s.Vcore])),
       r.cored === false ? 'M = \\rho_\\mathrm{Cu} V' : 'M = \\rho_\\mathrm{Cu} V + \\rho_\\mathrm{core} V_\\mathrm{core}', r.mass * 1000, 'g']];
     return [...geometry, ...electrical, ...mass];
@@ -216,7 +236,7 @@
     renderEquations(r, supported, p);
     if (!r.valid) {
       $('selectedDimensions').textContent = '—'; $('detailBody').innerHTML = '<tr><td colspan="3">Enter a valid set of parameters.</td></tr>';
-      $('voltageBody').innerHTML = '<tr><td colspan="5">—</td></tr>';
+      $('voltageBody').innerHTML = '<tr><td colspan="6">—</td></tr>';
       $('geometrySvg').innerHTML = '<text x="280" y="165" text-anchor="middle">Geometry unavailable: check inputs.</text>';
       $('tradeoffSvg').innerHTML = '<text x="280" y="165" text-anchor="middle">Plot unavailable: check inputs.</text>'; return;
     }
@@ -228,15 +248,15 @@
       row('Copper volume', r.volume * 1e6, 'cm³'), row('Mean turn length', r.turnLength * 1000, 'mm'), row('Mean turn area S', r.area * 1e6, 'mm²'),
       row('Effective area S_eff', r.effectiveArea * 1e6, 'mm²'),
       row('Turn count (continuous)', r.turns, 'turns', 2, true), row('Wire length', r.wireLength, 'm', 2, true), row('Resistance', r.resistance, 'Ω', 4, true),
-      row('Ampere-turns N·I', r.ampereTurns, 'A', 3, true), row(r.cored ? 'Core induction B' : 'Centre induction B', r.induction * 1000, 'mT', 3, true),
+      row('Inductance', mH(r.inductance), 'mH', 4, true), row('Time constant L/R', mH(r.inductance) / r.resistance, 'ms', 4, true),
+      row('Ampere-turns N·I', r.ampereTurns, 'A', 3, true),
       row(r.cored ? 'Core magnetic flux Φ' : 'Magnetic flux Φ', r.flux * 1e6, 'µWb', 4, true)];
-    if (r.cored) rows.push(row('Demagnetization factor Nd', r.nd, '—', 6), row('Core gain K', r.gain, '—', 3), row('Saturation moment (source estimate)', r.saturationMoment, 'A·m²', 3), row('Target / saturation estimate', 100 * p.moment / r.saturationMoment, '%', 2),
-      row('Core induction / saturation induction', 100 * r.induction / p.saturation, '%', 2, true));
+    if (r.cored) rows.push(row('Demagnetization factor Nd', r.nd, '—', 6), row('Core gain K', r.gain, '—', 3), row('Saturation moment (source estimate)', r.saturationMoment, 'A·m²', 3), row('Target / saturation estimate', 100 * p.moment / r.saturationMoment, '%', 2));
     $('detailBody').innerHTML = rows.map(([name, number, unit]) => `<tr><td>${name}</td><td>${number}</td><td>${unit}</td></tr>`).join('');
     const voltages = [...new Set([1.5, 2.5, 3.3, 5, 8, p.voltage])].sort((a, b) => a - b);
     $('voltageBody').innerHTML = voltages.map(voltage => {
       const option = calculate(kind, {...p, voltage});
-      return `<tr${voltage === p.voltage ? ' class="is-selected"' : ''}><td>${fmt(voltage)}</td>${supported ? `<td>${fmt(option.diameter * 1000, 4)}</td><td>${fmt(option.turns, 2)}</td><td>${fmt(option.current * 1000, 2)}</td><td>${fmt(option.resistance, 4)}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td>'}</tr>`;
+      return `<tr${voltage === p.voltage ? ' class="is-selected"' : ''}><td>${fmt(voltage)}</td>${supported ? `<td>${fmt(option.diameter * 1000, 4)}</td><td>${fmt(option.turns, 2)}</td><td>${fmt(option.current * 1000, 2)}</td><td>${fmt(option.resistance, 4)}</td><td>${fmt(mH(option.inductance), 4)}</td>` : '<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>'}</tr>`;
     }).join('');
     drawGeometry(p, r); drawTradeoff(p, r);
   }

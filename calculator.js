@@ -94,6 +94,26 @@
         : 2 * MU0 * ampereTurns * Math.hypot(p.sideA, p.sideB) / (Math.PI * p.sideA * p.sideB) * 1000;
       flux = induction * area;
     }
+    // Air-coil inductance: Wheeler long-coil form μ0 N² S_L / (L_w + 0.9 r_m), with S_L = π(r_o² + r_o r + r²)/3 the
+    // turn area averaged over the thick winding (exact for a long solenoid), or a rectangular loop of mean sides with
+    // the w × t bundle replaced by its geometric mean radius 0.2235(w + t).
+    // A core adds μ0 (K − 1) N² A_c / L by reciprocity with the same applied field N·I / L as its moment.
+    let airInductance;
+    if (kind === 'cylinder') {
+      const ro = p.outerRadius / 1000, ri = p.rodRadius / 1000, winding = p.windingLength / 1000;
+      airInductance = MU0 * turns ** 2 * Math.PI * (ro * ro + ro * ri + ri * ri) / 3 / (winding + 0.9 * (ro + ri) / 2);
+      if (winding < 0.8 * (ro + ri) / 2) warnings.push('Short winding (L_w < 0.8 r_m): the long-coil inductance formula loses accuracy.');
+    } else {
+      const a = p.sideA / 1000, b = p.sideB / 1000, d = Math.hypot(a, b), gmr = 0.2235 * (p.width + p.thickness) / 1000;
+      airInductance = MU0 / Math.PI * turns ** 2 * (2 * (d - a - b) - a * Math.log((a + d) / b) - b * Math.log((b + d) / a)
+        + a * Math.log(2 * a / gmr) + b * Math.log(2 * b / gmr));
+    }
+    const coreInductance = cored ? MU0 * (gain - 1) * turns ** 2 * coreArea / ((kind === 'cylinder' ? p.rodLength : p.coreLength) / 1000) : 0;
+    let inductance = airInductance + coreInductance;
+    if (!(airInductance > 0 && Number.isFinite(inductance))) {
+      inductance = null;
+      warnings.push('The winding cross-section is too large relative to the coil for the inductance formula; inductance is unavailable.');
+    }
     const values = [power, wireArea, diameter, turns, wireLength, resistance, current, induction, flux, copperMass, coreMass];
     if (values.some(v => !Number.isFinite(v)) || values.slice(0, 10).some(v => v <= 0)) {
       return fail('These parameters exceed the numerical range. Use less extreme values.');
@@ -105,7 +125,7 @@
     if (turns < 1) warnings.push('The continuous model gives fewer than one turn; this is not a realizable winding.');
     const saturated = saturationMoment !== null && p.moment >= saturationMoment;
     if (saturated) warnings.push('Target reaches or exceeds the source saturation estimate. Linear power and wire-sizing results are unavailable.');    return {valid: true, kind, cored, power, wireArea, diameter, turns, wireLength, resistance, current,
-      ampereTurns, appliedField, induction, flux,
+      ampereTurns, appliedField, induction, flux, airInductance, coreInductance, inductance,
       copperMass, coreMass, mass: copperMass + coreMass, volume, coreVolume, coreArea, turnLength,
       area, effectiveArea, gain, nd, saturationMoment, saturated, warnings};
   }

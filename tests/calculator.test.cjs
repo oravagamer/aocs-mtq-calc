@@ -140,3 +140,20 @@ test('induction and flux follow the coil model and do not depend on voltage', ()
   const air = calculate('cylinder', {...defaults.cylinder, permeability: 1});
   near(air.induction, MU0 * air.ampereTurns / Math.hypot(0.055, 0.01));
 });
+test('inductance matches the air-coil formulas, adds the core term and scales with N^2', () => {
+  const {MU0} = require('../calculator.js');
+  // Long thin air solenoid tends to μ0 N² S / l.
+  const long = calculate('cylinder', {...defaults.cylinder, permeability: 1, rodRadius: 4.9, outerRadius: 5.1, windingLength: 2000});
+  near(long.inductance, MU0 * long.turns ** 2 * long.area / 2, 0.003);
+  assert.ok(calculate('cylinder', {...defaults.cylinder, permeability: 1, windingLength: 3}).warnings.some(w => w.includes('Short winding')));
+  // Square air loop: (2 μ0 N² a / π)[ln(a / g) − 0.774] for a = b.
+  const square = calculate('quad', defaults.quad), g = 0.2235 * 0.01;
+  near(square.inductance, 2 * MU0 * square.turns ** 2 * 0.08 / Math.PI * (Math.log(0.08 / g) + Math.SQRT2 - 2 - Math.log(1 + Math.SQRT2) + Math.log(2)));
+  for (const kind of ['cylinder', 'quad']) {
+    const p = {...defaults[kind], permeability: 400}, r = calculate(kind, p), high = calculate(kind, {...p, voltage: p.voltage * 2});
+    const length = (kind === 'cylinder' ? p.rodLength : p.coreLength) / 1000;
+    near(r.coreInductance, MU0 * (r.gain - 1) * r.turns ** 2 * r.coreArea / length);
+    near(r.inductance, r.airInductance + r.coreInductance);
+    near(high.inductance, r.inductance * 4);
+  }
+});

@@ -1,6 +1,6 @@
 # Magnetorquer calculator
 
-Static page with separate **Cylinder coil** and **Quadrilateral coil** calculators. Both take a relative permeability μr: μr = 1 means no core (air coil, drawn without a core); μr > 1 adds a magnetic core, which the geometry drawing then shows. Every design equation has a "Copy LaTeX" button. Enter the target magnetic dipole moment, winding dimensions, fill factor, supply voltage and material properties. Results update live: electrical power, material mass, current, ideal bare-wire diameter, number of turns (summary card shows the rounded value and the continuous estimate), resistance, wire length, magnetic induction B and magnetic flux Φ.
+Static page with separate **Cylinder coil** and **Quadrilateral coil** calculators. Both take a relative permeability μr: μr = 1 means no core (air coil, drawn without a core); μr > 1 adds a magnetic core, which the geometry drawing then shows. Every design equation has a "Copy LaTeX" button. Enter the target magnetic dipole moment, winding dimensions, fill factor, supply voltage and material properties. Results update live: electrical power, material mass, current, ideal bare-wire diameter, number of turns (summary card shows the rounded value and the continuous estimate), resistance, wire length, magnetic flux Φ and coil inductance.
 
 ## Use and hosting
 
@@ -55,20 +55,33 @@ msat = Bsat * Vcore / mu0
 mu0 = 4e-7 * pi
 ```
 
-Magnetic induction and flux (not in the supplied sources; derived from the same linear model). The ampere-turns `N*I = m / S_eff` do not depend on the supply voltage, so neither do B and Phi.
+Magnetic flux (not in the supplied sources; derived from the same linear model). The ampere-turns `N*I = m / S_eff` do not depend on the supply voltage, so neither does Phi.
 
 ```
-# mur > 1: field and flux inside the core (L = core length)
+# mur > 1: flux through the core cross-section (L = core length)
 Ha  = N*I / L                      # applied field that gives the core moment (K - 1)*N*I*Ac used in S_eff
-B   = mu0 * mur * Ha / (1 + (mur - 1)*Nd)
-Phi = B * Ac
-# mur = 1: field at the coil centre, flux approximated with the centre field
-B   = mu0*N*I / sqrt(Lw^2 + (ro + r)^2)          # cylinder: finite solenoid of mean radius rmean
-B   = 2*mu0*N*I*sqrt(a^2 + b^2) / (pi*a*b)       # quadrilateral: rectangular loop of mean sides
-Phi = B * S
+Phi = mu0 * mur * Ha * Ac / (1 + (mur - 1)*Nd)
+# mur = 1: flux through one turn, approximated with the field at the coil centre
+Phi = mu0*N*I*S / sqrt(Lw^2 + (ro + r)^2)        # cylinder: finite solenoid of mean radius rmean
+Phi = 2*mu0*N*I*sqrt(a^2 + b^2) / pi             # quadrilateral: rectangular loop of mean sides, S = a*b
 ```
 
-The details table also shows B / Bsat for a cored coil. In this linear model `B*Vcore/mu0` is at most about the core's share of m, so the existing `msat` check always triggers before B reaches Bsat; B / Bsat is shown for information only. For the thin cored quadrilateral the applied field N*I/L follows the model's core moment, not the real field of the loop, so its B is as approximate as the gain K.
+Coil inductance (also not in the sources). N grows with U, so inductance scales with U^2; the voltage table lists it per voltage and the details table adds the time constant L/R.
+
+```
+# cylinder: Wheeler long-coil form with the turn area averaged over the thick winding
+L_air  = mu0 * N^2 * pi*(ro^2 + ro*r + r^2)/3 / (Lw + 0.9*rmean)     # warning when Lw < 0.8*rmean
+# quadrilateral: rectangular loop of mean sides, bundle w x t replaced by its geometric mean radius g
+d = sqrt(a^2 + b^2); g = 0.2235*(w + t)
+L_air  = mu0*N^2/pi * [a*ln(2a/g) + b*ln(2b/g) - a*ln((a + d)/b) - b*ln((b + d)/a) + 2*(d - a - b)]
+# mur > 1: core term by reciprocity with the same applied field N*I/L that sets the core moment
+L_core = mu0 * (K - 1) * N^2 * Ac / L
+L_coil = L_air + L_core
+```
+
+The core term inherits the model's assumptions: it is a small-signal value for a linear core, ignores core losses, and for the thin cored quadrilateral it is as approximate as K (see below).
+
+For the thin cored quadrilateral the applied field N*I/L follows the model's core moment, not the real field of the loop, so its flux and core inductance are as approximate as the gain K.
 
 The rod PDF sometimes calls rmean a diameter, but its equation uses `2*pi*rmean`; the supplied Python explicitly defines a **mean radius**. This implementation follows the Python consistently.
 
